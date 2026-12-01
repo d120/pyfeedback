@@ -1,9 +1,10 @@
 # coding=utf-8
 import ast
+import csv
 import os
 import subprocess
 
-from io import TextIOWrapper
+from io import StringIO, TextIOWrapper
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test
@@ -151,6 +152,108 @@ def export_veranstaltungen(request):
     response['Content-Disposition'] = 'attachment; filename="' + filename + '.xml"'
 
     return response
+
+
+@user_passes_test(lambda u: u.is_superuser)
+@require_http_methods(('HEAD', 'GET', 'POST'))
+def export_zensus(request):
+    if request.method in ('HEAD', 'GET'):
+        return render(request, 'intern/export_zensus.html', {
+            'semester': Semester.objects.order_by('-semester'),
+        })
+
+    export_personen = 'csv_personen' in request.POST
+    try:
+        semester = Semester.objects.get(semester=request.POST['semester'])
+    except (Semester.DoesNotExist, KeyError, ValueError):
+        return HttpResponseRedirect(reverse('feedback:export_zensus'))
+
+    if not export_personen:
+        try:
+            start = forms.DateField(input_formats=['%Y-%m-%d']).clean(request.POST.get('start'))
+        except forms.ValidationError:
+            messages.error(request, 'Bitte einen gültigen Start der Onlineevaluation angeben.')
+            return HttpResponseRedirect(reverse('feedback:export_zensus'))
+
+    veranstaltungen = list(Veranstaltung.objects.filter(
+        semester=semester, evaluieren=True, anzahl__gt=0,
+    ).select_related('primaerdozent', 'verantwortlich').prefetch_related('ergebnis_empfaenger').order_by('pk'))
+
+    if not veranstaltungen:
+        messages.error(request, 'Für das ausgewählte Semester liegen keine Bestellungen vor!')
+        return HttpResponseRedirect(reverse('feedback:export_zensus'))
+
+    export_data = []
+    for veranstaltung in veranstaltungen:
+        hauptperson = veranstaltung.primaerdozent or veranstaltung.verantwortlich
+        if hauptperson is None:
+            messages.error(request, 'Kein Primärdozent oder Verantwortlicher für: %s' % veranstaltung.name)
+            return HttpResponseRedirect(reverse('feedback:export_zensus'))
+
+        lehrende = {person.email: person for person in veranstaltung.get_evasys_list_veranstalter()}
+        lehrende[hauptperson.email] = hauptperson
+        if '' in lehrende:
+            messages.error(request, 'Fehlende E-Mail-Adresse bei Lehrenden für: %s' % veranstaltung.name)
+            return HttpResponseRedirect(reverse('feedback:export_zensus'))
+        if not export_personen and veranstaltung.auswertungstermin and start > veranstaltung.auswertungstermin:
+            messages.error(request, 'Der Start liegt nach dem Ende der Onlineevaluation für: %s' % veranstaltung.name)
+            return HttpResponseRedirect(reverse('feedback:export_zensus'))
+        export_data.append((veranstaltung, hauptperson, lehrende))
+
+    if export_personen:
+        csv_content = export_zensus_personen(export_data)
+        filename = 'personen'
+    else:
+        csv_content = export_zensus_veranstaltungen(semester, export_data, start)
+        filename = 'veranstaltungen'
+
+    response = HttpResponse('\ufeff' + csv_content, content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="zensus_%s.csv"' % filename
+    return response
+
+
+def export_zensus_personen(export_data):
+    personen = {}
+    for veranstaltung, hauptperson, lehrende in export_data:
+        personen.update(lehrende)
+
+    output = StringIO()
+    writer = csv.writer(output, delimiter=';')
+    writer.writerow(['Anrede', 'Titel', 'Vorname', 'Name', 'E-Mail', 'FB', 'Externe ID',
+                     'Ergebnisse öffentlich', 'Lehrperson FB'])
+    for person in personen.values():
+        writer.writerow([{'m': 'Herr', 'w': 'Frau'}.get(person.geschlecht, ''), '',
+                         person.vorname, person.nachname, person.email, 'FB20', person.email, '', 'FB20'])
+    return output.getvalue()
+
+
+def export_zensus_veranstaltungen(semester, export_data, start):
+    zeilen = []
+    for veranstaltung, hauptperson, lehrende in export_data:
+        ende = veranstaltung.auswertungstermin
+        typen = [('v', 'FB20_V'), ('u', 'FB20_Ü')] if veranstaltung.typ == 'vu' else [
+            (veranstaltung.typ, {'v': 'FB20_V', 'pr': 'FB20_P', 'se': 'FB20_S'}[veranstaltung.typ]),
+        ]
+        for typ, zensus_typ in typen:
+            uebung = typ == 'u'
+            zeilen.append([
+                '20-%s%s' % (veranstaltung.pk, '-u' if uebung else ''),
+                hauptperson.vorname, hauptperson.nachname, hauptperson.email, 'FB20',
+                veranstaltung.name + (' (Übung)' if uebung else ''),
+                semester.short().replace(' ', ''), zensus_typ,
+                start.strftime('%d.%m.%y'), ende.strftime('%d.%m.%y') if ende else '',
+                '[' + ','.join(lehrende) + ']', 'FB20',
+                veranstaltung.get_digitale_eval_type_display() if veranstaltung.digitale_eval else '',
+            ])
+
+    output = StringIO()
+    writer = csv.writer(output, delimiter=';')
+    writer.writerow(['Nr', 'Vorname', 'Nachname', 'E-Mail', 'FB', 'Veranstaltungsname', 'Kategorie', 'Typ',
+                     'Start der Onlineevaluation', 'Ende der Onlineevaluation', 'Lehrende',
+                     'Studiengänge (TUD)', 'TAN oder Losung'])
+    writer.writerows(zeilen)
+    return output.getvalue()
+
 
 @user_passes_test(lambda u: u.is_superuser)
 @require_safe

@@ -1,0 +1,30 @@
+{% extends "bestellung_base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Export Zensus CSVs" %}{% endblock %}
+
+{% block content %}
+<h1>{% translate "Export Zensus CSVs" %}</h1>
+
+<ul class="messagelist">
+    <li class="warning"><strong>{% translate "Achtung:" %}</strong> {% translate "Vorlesungen mit Übung werden als getrennte Vorlesungs- und Übungszeilen exportiert." %}</li>
+</ul>
+<p>{% translate "Das Ende der Onlineevaluation entspricht dem Auswertungstermin. Nicht hinterlegte Angaben bleiben leer." %}</p>
+
+<form action="" method="post">
+    {% csrf_token %}
+    {% include 'includes/semesterauswahl.html' %}
+
+    <p>
+        <label for="start">{% translate "Start der Onlineevaluation (für Veranstaltungen):" %}</label>
+        <input type="date" id="start" name="start" required />
+    </p>
+
+    <button type="submit" name="csv_personen" class="primary" formnovalidate>
+        {% translate "Personen als CSV exportieren" %}
+    </button>
+    <button type="submit" name="csv_veranstaltungen" class="primary">
+        {% translate "Veranstaltungen als CSV exportieren" %}
+    </button>
+</form>
+{% endblock %}
