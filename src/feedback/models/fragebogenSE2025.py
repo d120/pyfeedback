@@ -6,12 +6,17 @@ from feedback.models import Fragebogen, Ergebnis
 
 
 class FragebogenSE2025(Fragebogen):
+    STUNDEN_AUSARBEITUNG = (
+        ('1', '0-2'), ('2', '3-6'), ('3', '7-10'), ('4', '11-15'),
+        ('5', '16-20'), ('6', '21-25'), ('7', '26-30'), ('8', '>30'),
+    )
+
     fach = models.CharField(max_length=5, choices=Fragebogen.FACH_CHOICES, blank=True)
     abschluss = models.CharField(max_length=5, choices=Fragebogen.ABSCHLUSS_CHOICES, blank=True)
     semester = models.CharField(max_length=4, choices=Fragebogen.SEMESTER_CHOICES16, blank=True)
     geschlecht = models.CharField(max_length=1, choices=Fragebogen.GESCHLECHT_CHOICES, blank=True)
     studienberechtigung = models.CharField(max_length=1, choices=Fragebogen.STUDIENBERECHTIGUNG_CHOICES, blank=True)
-    male_veranstaltung_gehoert = models.CharField(max_length=1, choices=Fragebogen.VERANSTALTUNG_GEHOERT, blank=True)
+    male_veranstaltung_gehoert = models.CharField(max_length=1, choices=Fragebogen.VERANSTALTUNG_GEHOERT_2025, blank=True)
 
     s_wie_oft_besucht = models.PositiveSmallIntegerField(blank=True, null=True)
     s_besuch_ueberschneidung = models.CharField(max_length=1, choices=Fragebogen.BOOLEAN_CHOICES, blank=True)
@@ -38,7 +43,7 @@ class FragebogenSE2025(Fragebogen):
     s_4_3 = models.PositiveSmallIntegerField(blank=True, null=True)
     s_4_4 = models.PositiveSmallIntegerField(blank=True, null=True)
     s_4_5 = models.PositiveSmallIntegerField(blank=True, null=True)
-    s_4_6 = models.CharField(max_length=1, choices=Fragebogen.STUNDEN_NACHBEARBEITUNG, blank=True)
+    s_4_6 = models.CharField(max_length=1, choices=STUNDEN_AUSARBEITUNG, blank=True)
 
     s_5_1 = models.CharField(max_length=1, choices=Fragebogen.BOOLEAN_CHOICES, blank=True)
     s_5_2 = models.PositiveSmallIntegerField(blank=True, null=True)
@@ -46,7 +51,7 @@ class FragebogenSE2025(Fragebogen):
     s_5_4 = models.PositiveSmallIntegerField(blank=True, null=True)
     s_5_5 = models.PositiveSmallIntegerField(blank=True, null=True)
     s_5_6 = models.PositiveSmallIntegerField(blank=True, null=True)
-    s_5_7 = models.CharField(max_length=1, choices=Fragebogen.STUNDEN_NACHBEARBEITUNG, blank=True)
+    s_5_7 = models.CharField(max_length=1, choices=STUNDEN_AUSARBEITUNG, blank=True)
 
     s_6_1 = models.PositiveSmallIntegerField(blank=True, null=True)
     s_6_2 = models.PositiveSmallIntegerField(blank=True, null=True)
@@ -159,7 +164,7 @@ class ErgebnisSE2025(Ergebnis):
     # TODO: decimal statt float benutzen
     s_didaktik = models.FloatField(blank=True, null=True)
     s_didaktik_count = models.PositiveIntegerField(default=0)
-    s_didaktik_parts = ['s_3_4', 's_3_8', 's_3_9', 's_5_3', 's_5_4', 's_6_3', 's_6_4', 's_6_5', 's_6_6', 's_6_7', 's_6_7', 's_6_9',]
+    s_didaktik_parts = ['s_3_4', 's_3_8', 's_3_9', 's_5_3', 's_5_4', 's_6_3', 's_6_4', 's_6_5', 's_6_6', 's_6_7', 's_6_9',]
 
     s_organisation = models.FloatField(blank=True, null=True)
     s_organisation_count = models.PositiveIntegerField(default=0)

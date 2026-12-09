@@ -11,7 +11,7 @@ class Fragebogen2025(Fragebogen):
     geschlecht = models.CharField(max_length=1, choices=Fragebogen.GESCHLECHT_CHOICES, blank=True)
     studienberechtigung = models.CharField(max_length=1, choices=Fragebogen.STUDIENBERECHTIGUNG_CHOICES, blank=True)
     pflichveranstaltung = models.CharField(max_length=1, choices=Fragebogen.BOOLEAN_CHOICES, blank=True)
-    male_veranstaltung_gehoert = models.CharField(max_length=1, choices=Fragebogen.VERANSTALTUNG_GEHOERT, blank=True)
+    male_veranstaltung_gehoert = models.CharField(max_length=1, choices=Fragebogen.VERANSTALTUNG_GEHOERT_2025, blank=True)
     pruefung_angetreten = models.CharField(max_length=1, choices=Fragebogen.KLAUSUR_ANGETRETEN, blank=True)
 
     v_wie_oft_besucht = models.PositiveSmallIntegerField(blank=True, null=True)
@@ -37,7 +37,7 @@ class Fragebogen2025(Fragebogen):
     v_4_2 = models.CharField(max_length=1, blank=True)
     v_4_3 = models.PositiveSmallIntegerField(blank=True, null=True)
     v_4_4 = models.PositiveSmallIntegerField(blank=True, null=True)
-    v_4_5 = models.CharField(max_length=1, choices=Fragebogen.STUNDEN_NACHBEARBEITUNG, blank=True)
+    v_4_5 = models.CharField(max_length=1, choices=Fragebogen.STUNDEN_NACHBEARBEITUNG_2025, blank=True)
     v_4_6 = models.PositiveSmallIntegerField(blank=True, null=True)
     v_4_7 = models.PositiveSmallIntegerField(blank=True, null=True)
 
@@ -200,18 +200,18 @@ class Ergebnis2025(Ergebnis):
           '7.3 Welche Gesamtnote gibst du der Übung?']],
     ]
     weight = {
-        'v_feedbackpreis': [1] * 13 + [13],
-        'ue_feedbackpreis': [1] * 10 + [10],
+        'v_feedbackpreis': [1] * 11 + [13],
+        'ue_feedbackpreis': [1] * 11 + [10],
     }
 
 
     # TODO: decimal statt float benutzen
     v_didaktik = models.FloatField(blank=True, null=True)
     v_didaktik_count = models.PositiveIntegerField(default=0)
-    v_didaktik_parts = ['v_vorwissen_ausreichend', 'v_4_6', 'v_5_1', 'v_5_2', 'v_5_3', 'v_5_4', 'v_5_5', 'v_5_6', 'v_5_7', 'v_6_1', 'v_6_4', 'v_6_6',]
+    v_didaktik_parts = ['v_vorwissen_ausreichend', 'v_4_6', 'v_5_1', 'v_5_2', 'v_5_3', 'v_5_4', 'v_5_5', 'v_5_6', 'v_5_7', 'v_6_1', 'v_6_4',]
     v_organisation = models.FloatField(blank=True, null=True)
     v_organisation_count = models.PositiveIntegerField(default=0)
-    v_organisation_parts = ['v_3_1', 'v_3_2', 'v_3_3', 'v_3_4', 'v_3_6', 'v_3_7', 'v_4_4', 'v_6_2', 'v_6_3', 'v_6_5',]
+    v_organisation_parts = ['v_3_1', 'v_3_2', 'v_3_3', 'v_3_4', 'v_3_6', 'v_3_7', 'v_4_4', 'v_6_2', 'v_6_3', 'v_6_5', 'v_6_6',]
     v_praxisbezug_motivation = models.FloatField(blank=True, null=True)
     v_praxisbezug_motivation_count = models.PositiveIntegerField(default=0)
     v_praxisbezug_motivation_parts = ['v_4_7']
