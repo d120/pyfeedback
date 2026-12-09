@@ -120,7 +120,7 @@ class ExportZensusTest(TestCase):
                 'grundstudium': False, 'evaluieren': True, 'anzahl': 10,
                 **overrides,
             })
-        duplicate = Person.objects.create(vorname='Max', email=self.primary.email)
+        duplicate = Person.objects.create(vorname='Max', nachname='Müller', email=self.primary.email)
         self.lecture.ergebnis_empfaenger.add(duplicate)
         self.assertEqual(len(self.rows(self.export())), 3)
         self.assertEqual(len(self.rows(self.export(personen=True))), 3)
@@ -147,12 +147,14 @@ class ExportZensusTest(TestCase):
         self.assertEqual(self.client.put(self.url).status_code, 405)
 
     def test_missing_person_or_email_and_empty_semester(self):
-        self.primary.email = ''
-        self.primary.save()
-        for personen in [True, False]:
-            response = self.export(personen)
-            self.assertRedirects(response, self.url, fetch_redirect_response=False)
-            self.assertContains(self.client.get(self.url), 'Fehlende E-Mail-Adresse')
+        for email in ['', '   ']:
+            self.primary.email = email
+            self.primary.save(update_fields=['email'])
+            for personen in [True, False]:
+                with self.subTest(email=email, personen=personen):
+                    response = self.export(personen)
+                    self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                    self.assertContains(self.client.get(self.url), 'Fehlende E-Mail-Adresse')
         self.lecture.primaerdozent = None
         self.lecture.verantwortlich = None
         self.lecture.save()
@@ -160,3 +162,34 @@ class ExportZensusTest(TestCase):
         self.lecture.anzahl = 0
         self.lecture.save()
         self.assertRedirects(self.export(), self.url)
+
+    def test_missing_teacher_surname_blocks_both_exports(self):
+        for teacher, surname in [(self.primary, ''), (self.secondary, '   ')]:
+            original = teacher.nachname
+            teacher.nachname = surname
+            teacher.save(update_fields=['nachname'])
+            for personen in [True, False]:
+                with self.subTest(teacher=teacher.email, personen=personen):
+                    response = self.export(personen)
+                    self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                    page = self.client.get(self.url)
+                    self.assertContains(page, 'Fehlender Nachname')
+                    self.assertContains(page, teacher.email)
+            teacher.nachname = original
+            teacher.save(update_fields=['nachname'])
+
+    def test_incomplete_course_reports_a_validation_error(self):
+        for field, value, message in [
+            ('name', '   ', 'Fehlender Veranstaltungsname'),
+            ('typ', '', 'Fehlender oder ungültiger Veranstaltungstyp'),
+            ('digitale_eval_type', '', 'Bitte TANs oder Losung'),
+        ]:
+            with self.subTest(field=field):
+                original = getattr(self.lecture, field)
+                setattr(self.lecture, field, value)
+                self.lecture.save(update_fields=[field])
+                response = self.export()
+                self.assertRedirects(response, self.url, fetch_redirect_response=False)
+                self.assertContains(self.client.get(self.url), message)
+                setattr(self.lecture, field, original)
+                self.lecture.save(update_fields=[field])

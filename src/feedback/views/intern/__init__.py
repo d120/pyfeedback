@@ -166,6 +166,7 @@ def export_zensus(request):
     try:
         semester = Semester.objects.get(semester=request.POST['semester'])
     except (Semester.DoesNotExist, KeyError, ValueError):
+        messages.error(request, 'Bitte ein gültiges Semester auswählen.')
         return HttpResponseRedirect(reverse('feedback:export_zensus'))
 
     if not export_personen:
@@ -185,6 +186,17 @@ def export_zensus(request):
 
     export_data = []
     for veranstaltung in veranstaltungen:
+        if not export_personen:
+            if not veranstaltung.name.strip():
+                messages.error(request, 'Fehlender Veranstaltungsname für Nr. 20-%s.' % veranstaltung.pk)
+                return HttpResponseRedirect(reverse('feedback:export_zensus'))
+            if veranstaltung.typ not in dict(Veranstaltung.TYP_CHOICES):
+                messages.error(request, 'Fehlender oder ungültiger Veranstaltungstyp für: %s' % veranstaltung.name)
+                return HttpResponseRedirect(reverse('feedback:export_zensus'))
+            if veranstaltung.digitale_eval and veranstaltung.digitale_eval_type not in dict(Veranstaltung.DIGITALE_EVAL):
+                messages.error(request, 'Bitte TANs oder Losung für die Onlineevaluation auswählen: %s' % veranstaltung.name)
+                return HttpResponseRedirect(reverse('feedback:export_zensus'))
+
         hauptperson = veranstaltung.primaerdozent or veranstaltung.verantwortlich
         if hauptperson is None:
             messages.error(request, 'Kein Primärdozent oder Verantwortlicher für: %s' % veranstaltung.name)
@@ -192,9 +204,13 @@ def export_zensus(request):
 
         lehrende = {person.email: person for person in veranstaltung.get_evasys_list_veranstalter()}
         lehrende[hauptperson.email] = hauptperson
-        if '' in lehrende:
-            messages.error(request, 'Fehlende E-Mail-Adresse bei Lehrenden für: %s' % veranstaltung.name)
-            return HttpResponseRedirect(reverse('feedback:export_zensus'))
+        for person in lehrende.values():
+            if not person.email.strip():
+                messages.error(request, 'Fehlende E-Mail-Adresse bei Lehrenden für: %s' % veranstaltung.name)
+                return HttpResponseRedirect(reverse('feedback:export_zensus'))
+            if not person.nachname.strip():
+                messages.error(request, 'Fehlender Nachname bei Lehrenden (%s) für: %s' % (person.email, veranstaltung.name))
+                return HttpResponseRedirect(reverse('feedback:export_zensus'))
         if not export_personen and veranstaltung.auswertungstermin and start > veranstaltung.auswertungstermin:
             messages.error(request, 'Der Start liegt nach dem Ende der Onlineevaluation für: %s' % veranstaltung.name)
             return HttpResponseRedirect(reverse('feedback:export_zensus'))
