@@ -1,6 +1,6 @@
 # coding = utf-8
 
-from feedback.models import Fragebogen2025
+from feedback.models import Fragebogen, Fragebogen2025
 from feedback.parser.ergebnisse.parser import Parser
 
 
@@ -18,7 +18,7 @@ class Parser2025(Parser):
 
     @staticmethod
     def parse_semester(data):
-        return Parser._mapping({str(i): str(i) for i in range(1, 11)}, data)
+        return Parser._mapping({value: value for value, _ in Fragebogen.SEMESTER_CHOICES16}, data)
 
     @staticmethod
     def parse_boolean(data):
@@ -30,7 +30,7 @@ class Parser2025(Parser):
 
     @staticmethod
     def parse_veranstaltung_gehoert(data):
-        return Parser._mapping({'1': '1', '2': '2', '3': '3', '4': '4'}, data)
+        return Parser._mapping({value: value for value, _ in Fragebogen.VERANSTALTUNG_GEHOERT_2025}, data)
 
     @staticmethod
     def parse_klausur_angetreten(data):
