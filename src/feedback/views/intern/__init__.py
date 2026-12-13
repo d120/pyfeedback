@@ -223,8 +223,10 @@ def export_zensus(request):
         csv_content = export_zensus_veranstaltungen(semester, export_data, start)
         filename = 'veranstaltungen'
 
+    year, season = divmod(semester.semester, 10)
+    term = f'SoSe_{year}' if season == 0 else f'WiSe_{year}_{(year + 1) % 100:02d}'
     response = HttpResponse('\ufeff' + csv_content, content_type='text/csv; charset=utf-8')
-    response['Content-Disposition'] = 'attachment; filename="zensus_%s.csv"' % filename
+    response['Content-Disposition'] = f'attachment; filename="zensus_{filename}_{term}.csv"'
     return response
 
 

@@ -65,7 +65,7 @@ class ExportZensusTest(TestCase):
 
     def test_personen_matches_template(self):
         response = self.export(personen=True)
-        self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_personen.csv"')
+        self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_personen_WiSe_2026_27.csv"')
         rows = self.rows(response)
         self.assertEqual(rows[0], [
             'Anrede', 'Titel', 'Vorname', 'Name', 'E-Mail', 'FB', 'Externe ID',
@@ -78,7 +78,7 @@ class ExportZensusTest(TestCase):
 
     def test_veranstaltungen_matches_template_and_splits_exercises(self):
         response = self.export()
-        self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_veranstaltungen.csv"')
+        self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_veranstaltungen_WiSe_2026_27.csv"')
         rows = self.rows(response)
         self.assertEqual(rows[0], [
             'Nr', 'Vorname', 'Nachname', 'E-Mail', 'FB', 'Veranstaltungsname', 'Kategorie', 'Typ',
@@ -100,12 +100,16 @@ class ExportZensusTest(TestCase):
     def test_course_types_summer_and_tans(self):
         self.semester.semester = 20260
         self.semester.save()
+        response = self.export(personen=True)
+        self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_personen_SoSe_2026.csv"')
         for typ, zensus_typ in [('v', 'FB20_V'), ('pr', 'FB20_P'), ('se', 'FB20_S')]:
             with self.subTest(typ=typ):
                 self.lecture.typ = typ
                 self.lecture.digitale_eval_type = 'T'
                 self.lecture.save()
-                rows = self.rows(self.export())
+                response = self.export()
+                self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_veranstaltungen_SoSe_2026.csv"')
+                rows = self.rows(response)
                 self.assertEqual(len(rows), 2)
                 self.assertEqual(rows[1][6:8], ['SS2026', zensus_typ])
                 self.assertEqual(rows[1][-1], 'TANs')
