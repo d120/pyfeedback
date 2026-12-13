@@ -7,20 +7,19 @@
 <h1>{% translate "Export Zensus CSVs" %}</h1>
 
 <ul class="messagelist">
-    <li class="warning"><strong>{% translate "Achtung:" %}</strong> {% translate "Vorlesungen mit Übung werden als getrennte Vorlesungs- und Übungszeilen exportiert." %}</li>
+    <li class="warning">
+        {% translate "Vorlesungen mit Übung werden als getrennte Vorlesungs- und Übungszeilen exportiert." %}
+    </li>
 </ul>
-<p>{% translate "Das Ende der Onlineevaluation entspricht dem Auswertungstermin. Nicht hinterlegte Angaben bleiben leer." %}</p>
+<p>{% translate "Der Export setzt den Start der Onlineevaluation im Sommersemester auf den 1. April und im Wintersemester auf den 1. Oktober." %}</p>
+<p>{% translate "Das Ende der Onlineevaluation entspricht dem Auswertungstermin." %}</p>
 
-<form action="" method="post">
-    {% csrf_token %}
+<form action="{% url 'feedback:export_zensus' %}" method="get">
     {% include 'includes/semesterauswahl.html' %}
 
-    <p>
-        <label for="start">{% translate "Start der Onlineevaluation (für Veranstaltungen):" %}</label>
-        <input type="date" id="start" name="start" required />
-    </p>
+    <br><br>
 
-    <button type="submit" name="csv_personen" class="primary" formnovalidate>
+    <button type="submit" name="csv_personen" class="primary">
         {% translate "Personen als CSV exportieren" %}
     </button>
     <button type="submit" name="csv_veranstaltungen" class="primary">

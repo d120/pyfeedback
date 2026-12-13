@@ -3,8 +3,9 @@ from datetime import date
 from io import StringIO
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
+from freezegun import freeze_time
 
 from feedback.models import Person, Semester, Veranstaltung
 
@@ -22,6 +23,7 @@ class ExportZensusTest(TestCase):
         )
         cls.lecture = Veranstaltung.objects.create(
             semester=cls.semester, typ='vu', name='Algorithmen; "Einführung"',
+            lv_nr='20-00-4202-iv',
             grundstudium=True, evaluieren=True, anzahl=30,
             primaerdozent=cls.primary, verantwortlich=cls.secondary,
             auswertungstermin=date(2027, 2, 1), digitale_eval_type='L',
@@ -29,14 +31,14 @@ class ExportZensusTest(TestCase):
         cls.lecture.ergebnis_empfaenger.add(cls.primary, cls.secondary)
 
     def setUp(self):
+        self.enterContext(freeze_time('2027-02-02'))
         self.client.force_login(self.admin)
         self.url = reverse('feedback:export_zensus')
 
     def export(self, personen=False, **data):
-        return self.client.post(self.url, {
+        return self.client.get(self.url, {
             'semester': self.semester.semester,
             'csv_personen' if personen else 'csv_veranstaltungen': '',
-            **({} if personen else {'start': '2027-01-01'}),
             **data,
         })
 
@@ -48,11 +50,26 @@ class ExportZensusTest(TestCase):
     def test_page_and_dashboard_link(self):
         response = self.client.get(self.url)
         self.assertTemplateUsed(response, 'intern/export_zensus.html')
+        self.assertContains(response, f'<form action="{self.url}" method="get">')
         self.assertContains(response, 'name="csv_personen"')
         self.assertContains(response, 'name="csv_veranstaltungen"')
-        self.assertContains(response, 'type="date"')
+        self.assertNotContains(response, 'name="start"')
         self.assertEqual(list(response.context['semester']), [self.semester])
         self.assertContains(self.client.get(reverse('feedback:intern-index')), 'href="%s"' % self.url)
+
+    def test_downloads_work_back_to_back_with_csrf_checks_enabled(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+        self.assertEqual(client.get(self.url).status_code, 200)
+        for kind in ('personen', 'veranstaltungen'):
+            with self.subTest(kind=kind):
+                response = client.get(self.url, {'semester': self.semester.semester, f'csv_{kind}': ''})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response['Content-Disposition'], f'attachment; filename="zensus_{kind}_WiSe_2026_27.csv"')
+                self.assertIn('no-store', response['Cache-Control'])
+
+        response = client.post(self.url, {'semester': self.semester.semester, 'csv_personen': ''})
+        self.assertEqual(response.status_code, 403)
 
     def test_exports_require_superuser(self):
         for user in [None, User.objects.create_user('ordinary', password='pw')]:
@@ -72,8 +89,8 @@ class ExportZensusTest(TestCase):
             'Ergebnisse öffentlich', 'Lehrperson FB',
         ])
         self.assertEqual(rows[1:], [
-            ['Herr', '', 'Max', 'Müller', 'max@example.org', 'FB20', 'max@example.org', '', 'FB20'],
-            ['Frau', '', 'Anna', 'Groß', 'anna@example.org', 'FB20', 'anna@example.org', '', 'FB20'],
+            ['Herr', '', 'Max', 'Müller', 'max@example.org', 'FB20', 'max@example.org', 'ja', 'FB20'],
+            ['Frau', '', 'Anna', 'Groß', 'anna@example.org', 'FB20', 'anna@example.org', 'ja', 'FB20'],
         ])
 
     def test_veranstaltungen_matches_template_and_splits_exercises(self):
@@ -86,12 +103,12 @@ class ExportZensusTest(TestCase):
             'Studiengänge (TUD)', 'TAN oder Losung',
         ])
         expected = [
-            '20-%s' % self.lecture.pk, 'Max', 'Müller', 'max@example.org', 'FB20',
-            'Algorithmen; "Einführung"', 'WS2026/2027', 'FB20_V', '01.01.27', '01.02.27',
+            '20-00-4202-v', 'Max', 'Müller', 'max@example.org', 'FB20',
+            'Algorithmen; "Einführung"', 'WS2026/2027', 'FB20_V', '01.10.26', '01.02.27',
             '[max@example.org,anna@example.org]', 'FB20', 'Losung',
         ]
         self.assertEqual(rows[1], expected)
-        expected[0] += '-u'
+        expected[0] = '20-00-4202-u'
         expected[5] += ' (Übung)'
         expected[7] = 'FB20_Ü'
         self.assertEqual(rows[2], expected)
@@ -102,16 +119,23 @@ class ExportZensusTest(TestCase):
         self.semester.save()
         response = self.export(personen=True)
         self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_personen_SoSe_2026.csv"')
-        for typ, zensus_typ in [('v', 'FB20_V'), ('pr', 'FB20_P'), ('se', 'FB20_S')]:
+        for typ, lv_nr, zensus_typ in [
+            ('v', '20-00-4202-vl', 'FB20_V'),
+            ('pr', '20-00-4202-pr', 'FB20_P'),
+            ('se', '20-00-4202-se', 'FB20_S'),
+        ]:
             with self.subTest(typ=typ):
                 self.lecture.typ = typ
+                self.lecture.lv_nr = lv_nr
                 self.lecture.digitale_eval_type = 'T'
                 self.lecture.save()
                 response = self.export()
                 self.assertEqual(response['Content-Disposition'], 'attachment; filename="zensus_veranstaltungen_SoSe_2026.csv"')
                 rows = self.rows(response)
                 self.assertEqual(len(rows), 2)
+                self.assertEqual(rows[1][0], lv_nr)
                 self.assertEqual(rows[1][6:8], ['SS2026', zensus_typ])
+                self.assertEqual(rows[1][8], '01.04.26')
                 self.assertEqual(rows[1][-1], 'TANs')
 
     def test_filters_and_deduplicates_people_by_email(self):
@@ -142,13 +166,39 @@ class ExportZensusTest(TestCase):
         self.assertEqual(row[-1], '')
         self.assertEqual(len(self.rows(self.export(personen=True))), 2)
 
+    def test_responsible_fallback_is_first_in_teachers(self):
+        self.lecture.primaerdozent = None
+        self.lecture.save(update_fields=['primaerdozent'])
+        for recipients in ([self.primary], [self.primary, self.secondary]):
+            with self.subTest(recipients=recipients):
+                self.lecture.ergebnis_empfaenger.set(recipients)
+                for row in self.rows(self.export())[1:]:
+                    self.assertEqual(row[3], 'anna@example.org')
+                    self.assertEqual(row[10], '[anna@example.org,max@example.org]')
+
     def test_invalid_inputs(self):
-        for data in [{'semester': ''}, {'semester': 'invalid'}, {'semester': 19990},
-                     {'start': ''}, {'start': 'invalid'}, {'start': '2027-02-02'}]:
+        for data in [{'semester': ''}, {'semester': 'invalid'}, {'semester': 19990}]:
             with self.subTest(data=data):
                 self.assertRedirects(self.export(**data), self.url)
         self.assertRedirects(self.client.post(self.url), self.url)
         self.assertEqual(self.client.put(self.url).status_code, 405)
+
+    def test_course_end_before_semester_start_blocks_course_export(self):
+        self.lecture.auswertungstermin = date(2026, 9, 30)
+        self.lecture.save(update_fields=['auswertungstermin'])
+        response = self.export()
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        self.assertContains(self.client.get(self.url), 'Der Start liegt nach dem Ende der Onlineevaluation')
+
+    def test_missing_lv_nr_blocks_only_course_export(self):
+        self.lecture.lv_nr = '   '
+        self.lecture.save(update_fields=['lv_nr'])
+        response = self.export()
+        self.assertRedirects(response, self.url, fetch_redirect_response=False)
+        page = self.client.get(self.url)
+        self.assertContains(page, 'Fehlende LV-Nummer')
+        self.assertContains(page, 'Algorithmen;')
+        self.assertEqual(self.export(personen=True).status_code, 200)
 
     def test_missing_person_or_email_and_empty_semester(self):
         for email in ['', '   ']:

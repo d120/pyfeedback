@@ -4,6 +4,7 @@ import csv
 import os
 import subprocess
 
+from datetime import date
 from io import StringIO, TextIOWrapper
 from django.conf import settings
 from django.contrib import messages
@@ -14,6 +15,7 @@ from django.db.models import Q
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.template import RequestContext
+from django.utils.cache import add_never_cache_headers
 from django.utils.encoding import smart_str
 from django.views.decorators.http import require_safe, require_http_methods
 from django.contrib.auth.mixins import UserPassesTestMixin
@@ -157,24 +159,22 @@ def export_veranstaltungen(request):
 @user_passes_test(lambda u: u.is_superuser)
 @require_http_methods(('HEAD', 'GET', 'POST'))
 def export_zensus(request):
-    if request.method in ('HEAD', 'GET'):
+    params = request.POST if request.method == 'POST' else request.GET
+    export_personen = 'csv_personen' in params
+    if request.method != 'POST' and not export_personen and 'csv_veranstaltungen' not in params:
         return render(request, 'intern/export_zensus.html', {
             'semester': Semester.objects.order_by('-semester'),
         })
 
-    export_personen = 'csv_personen' in request.POST
     try:
-        semester = Semester.objects.get(semester=request.POST['semester'])
+        semester = Semester.objects.get(semester=params['semester'])
     except (Semester.DoesNotExist, KeyError, ValueError):
         messages.error(request, 'Bitte ein gültiges Semester auswählen.')
         return HttpResponseRedirect(reverse('feedback:export_zensus'))
 
+    year, season = divmod(semester.semester, 10)
     if not export_personen:
-        try:
-            start = forms.DateField(input_formats=['%Y-%m-%d']).clean(request.POST.get('start'))
-        except forms.ValidationError:
-            messages.error(request, 'Bitte einen gültigen Start der Onlineevaluation angeben.')
-            return HttpResponseRedirect(reverse('feedback:export_zensus'))
+        start = date(year, 4 if season == 0 else 10, 1)
 
     veranstaltungen = list(Veranstaltung.objects.filter(
         semester=semester, evaluieren=True, anzahl__gt=0,
@@ -187,8 +187,11 @@ def export_zensus(request):
     export_data = []
     for veranstaltung in veranstaltungen:
         if not export_personen:
+            if not veranstaltung.lv_nr.strip():
+                messages.error(request, 'Fehlende LV-Nummer für: %s (ID %s).' % (veranstaltung.name, veranstaltung.pk))
+                return HttpResponseRedirect(reverse('feedback:export_zensus'))
             if not veranstaltung.name.strip():
-                messages.error(request, 'Fehlender Veranstaltungsname für Nr. 20-%s.' % veranstaltung.pk)
+                messages.error(request, 'Fehlender Veranstaltungsname für Nr. %s.' % veranstaltung.lv_nr.strip())
                 return HttpResponseRedirect(reverse('feedback:export_zensus'))
             if veranstaltung.typ not in dict(Veranstaltung.TYP_CHOICES):
                 messages.error(request, 'Fehlender oder ungültiger Veranstaltungstyp für: %s' % veranstaltung.name)
@@ -223,10 +226,10 @@ def export_zensus(request):
         csv_content = export_zensus_veranstaltungen(semester, export_data, start)
         filename = 'veranstaltungen'
 
-    year, season = divmod(semester.semester, 10)
     term = f'SoSe_{year}' if season == 0 else f'WiSe_{year}_{(year + 1) % 100:02d}'
     response = HttpResponse('\ufeff' + csv_content, content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="zensus_{filename}_{term}.csv"'
+    add_never_cache_headers(response)
     return response
 
 
@@ -241,7 +244,7 @@ def export_zensus_personen(export_data):
                      'Ergebnisse öffentlich', 'Lehrperson FB'])
     for person in personen.values():
         writer.writerow([{'m': 'Herr', 'w': 'Frau'}.get(person.geschlecht, ''), '',
-                         person.vorname, person.nachname, person.email, 'FB20', person.email, '', 'FB20'])
+                         person.vorname, person.nachname, person.email, 'FB20', person.email, 'ja', 'FB20'])
     return output.getvalue()
 
 
@@ -249,18 +252,24 @@ def export_zensus_veranstaltungen(semester, export_data, start):
     zeilen = []
     for veranstaltung, hauptperson, lehrende in export_data:
         ende = veranstaltung.auswertungstermin
-        typen = [('v', 'FB20_V'), ('u', 'FB20_Ü')] if veranstaltung.typ == 'vu' else [
-            (veranstaltung.typ, {'v': 'FB20_V', 'pr': 'FB20_P', 'se': 'FB20_S'}[veranstaltung.typ]),
-        ]
-        for typ, zensus_typ in typen:
-            uebung = typ == 'u'
+        lv_nr = veranstaltung.lv_nr.strip()
+        lehrenden_ids = [hauptperson.email]
+        lehrenden_ids.extend(email for email in lehrende if email != hauptperson.email)
+        if veranstaltung.typ == 'vu':
+            modulnummer, _, suffix = lv_nr.rpartition('-')
+            if modulnummer and suffix in ('iv', 'vu', 'vl'):
+                lv_nr = modulnummer
+            typen = [(f'{lv_nr}-v', 'FB20_V'), (f'{lv_nr}-u', 'FB20_Ü')]
+        else:
+            typen = [(lv_nr, {'v': 'FB20_V', 'pr': 'FB20_P', 'se': 'FB20_S'}[veranstaltung.typ])]
+        for nummer, zensus_typ in typen:
             zeilen.append([
-                '20-%s%s' % (veranstaltung.pk, '-u' if uebung else ''),
+                nummer,
                 hauptperson.vorname, hauptperson.nachname, hauptperson.email, 'FB20',
-                veranstaltung.name + (' (Übung)' if uebung else ''),
+                veranstaltung.name + (' (Übung)' if zensus_typ == 'FB20_Ü' else ''),
                 semester.short().replace(' ', ''), zensus_typ,
                 start.strftime('%d.%m.%y'), ende.strftime('%d.%m.%y') if ende else '',
-                '[' + ','.join(lehrende) + ']', 'FB20',
+                '[' + ','.join(lehrenden_ids) + ']', 'FB20',
                 veranstaltung.get_digitale_eval_type_display() if veranstaltung.digitale_eval else '',
             ])
 
