@@ -1,0 +1,29 @@
+{% extends "bestellung_base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Export Zensus CSVs" %}{% endblock %}
+
+{% block content %}
+<h1>{% translate "Export Zensus CSVs" %}</h1>
+
+<ul class="messagelist">
+    <li class="warning">
+        {% translate "Vorlesungen mit Übung werden als getrennte Vorlesungs- und Übungszeilen exportiert." %}
+    </li>
+</ul>
+<p>{% translate "Der Export setzt den Start der Onlineevaluation im Sommersemester auf den 1. April und im Wintersemester auf den 1. Oktober." %}</p>
+<p>{% translate "Das Ende der Onlineevaluation entspricht dem Auswertungstermin." %}</p>
+
+<form action="{% url 'feedback:export_zensus' %}" method="get">
+    {% include 'includes/semesterauswahl.html' %}
+
+    <br><br>
+
+    <button type="submit" name="csv_personen" class="primary">
+        {% translate "Personen als CSV exportieren" %}
+    </button>
+    <button type="submit" name="csv_veranstaltungen" class="primary">
+        {% translate "Veranstaltungen als CSV exportieren" %}
+    </button>
+</form>
+{% endblock %}

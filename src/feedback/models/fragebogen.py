@@ -74,6 +74,7 @@ class Fragebogen(models.Model):
         ('3', '3'),
         ('4', '<=4'),
     )
+    VERANSTALTUNG_GEHOERT_2025 = (*VERANSTALTUNG_GEHOERT[:-1], ('4', '>=4'))
 
     KLAUSUR_ANGETRETEN = (
         ('0', '0'),
@@ -92,6 +93,7 @@ class Fragebogen(models.Model):
         ('7', '>=5')
 
     )
+    STUNDEN_NACHBEARBEITUNG_2025 = (*STUNDEN_NACHBEARBEITUNG[:-1], ('7', '>5'))
 
     veranstaltung = models.ForeignKey('feedback.Veranstaltung', on_delete=models.CASCADE)
 

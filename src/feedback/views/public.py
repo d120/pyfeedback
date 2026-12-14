@@ -19,6 +19,19 @@ import ipaddress
 logger = logging.getLogger(__name__)
 
 
+def check_if_tu_ip(remote_addr) -> bool:
+    is_allowed = False
+    allowed_networks = settings.TU_IP_RANGE
+
+    if remote_addr:
+        try:
+            client_ip = ipaddress.ip_address(remote_addr)
+            is_allowed = any(client_ip in network for network in allowed_networks)
+        except ValueError:
+            is_allowed = False
+
+    return is_allowed
+
 @require_safe
 def index(request):
     data = {}
@@ -31,15 +44,7 @@ def index(request):
     else:
         remote_addr = request.META.get('REMOTE_ADDR')
 
-        allowed_networks = settings.TU_IP_RANGE
-
-        is_allowed = False
-        if remote_addr:
-            try:
-                client_ip = ipaddress.ip_address(remote_addr)
-                is_allowed = any(client_ip in network for network in allowed_networks)
-            except ValueError:
-                is_allowed = False
+        is_allowed = check_if_tu_ip(remote_addr)
 
         if not is_allowed:
             return render(request, 'public/unauth.html')
@@ -158,8 +163,13 @@ def veranstaltung(request, vid=None, seminar=False):
     elif 'vid' in request.session and request.session['vid'] == int(vid):
         authfilter = {'semester__sichtbarkeit__in': ['ALL', 'VER']}
     else:
-        if not request.META['REMOTE_ADDR'].startswith('130.83.'):
+        remote_addr = request.META.get('REMOTE_ADDR')
+
+        is_allowed = check_if_tu_ip(remote_addr)
+
+        if not is_allowed:
             return render(request, 'public/unauth.html')
+
         authfilter = {'semester__sichtbarkeit': 'ALL'}
 
     veranstaltung = get_object_or_404(Veranstaltung, id=vid, **authfilter)
